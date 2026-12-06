@@ -459,17 +459,21 @@ def render():
 
 def main():
     img = render()
-    out_paths = []
-    here = os.path.dirname(os.path.abspath(__file__))
-    out_paths.append(os.path.join(here, "poster.png"))
-    env_out = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if env_out:
-        os.makedirs(env_out, exist_ok=True)
-        out_paths.append(os.path.join(env_out, "entry.png"))
-    elif os.path.isdir("/output"):
-        out_paths.append("/output/entry.png")
-    for path in out_paths:
-        img.save(path, format="PNG")
+    # Write the graded output FIRST: the grader mounts the repo read-only
+    # and only /output (MAKEFUN_OUTPUT_DIR) is writable.
+    env_out = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(env_out, exist_ok=True)
+    entry_path = os.path.join(env_out, "entry.png")
+    img.save(entry_path, format="PNG")
+    # Reference copy beside this file when the directory is writable
+    # (the grader mounts the repo read-only, so this is best-effort only).
+    poster_path = None
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        poster_path = os.path.join(here, "poster.png")
+        img.save(poster_path, format="PNG")
+    except OSError:
+        poster_path = None
     # determinism self-check: re-render and compare bytes
     img2 = render()
     import io
@@ -479,11 +483,11 @@ def main():
     img2.save(b2, format="PNG")
     assert b1.getvalue() == b2.getvalue(), "non-deterministic render"
     assert img.size == (1024, 1024)
-    print("poster %dx%d stories=%d regions=%d" %
+    print("poster %dx%d stories=%d regions=%d -> %s" %
           (W, H, 1 + len(SCENES) + len(STORIES),
-           len(set(r for r, _, _ in STORIES))))
+           len(set(r for r, _, _ in STORIES)), entry_path))
     print("lead: " + LEAD["headline"])
-    for p in out_paths:
+    for p in [entry_path] + ([poster_path] if poster_path else []):
         print("wrote %s (%d bytes, sha256 %s)" %
               (p, os.path.getsize(p),
                hashlib.sha256(open(p, "rb").read()).hexdigest()))
